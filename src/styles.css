@@ -1,0 +1,61 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 140 16% 96%;
+    --foreground: 173 36% 14%;
+    --card: 0 0% 100%;
+    --card-foreground: 173 36% 14%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 173 36% 14%;
+    --primary: 169 71% 27%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 150 18% 93%;
+    --secondary-foreground: 173 36% 14%;
+    --muted: 150 14% 92%;
+    --muted-foreground: 160 8% 44%;
+    --accent: 152 24% 92%;
+    --accent-foreground: 173 36% 14%;
+    --destructive: 9 60% 41%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 148 16% 89%;
+    --input: 150 15% 86%;
+    --ring: 169 71% 27%;
+    --radius: 0.75rem;
+    --sidebar: 175 38% 13%;
+    --sidebar-foreground: 160 16% 74%;
+    --sidebar-accent: 167 28% 23%;
+    --sidebar-border: 166 23% 26%;
+    --sidebar-amber: 32 87% 62%;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  html {
+    overflow-x: clip;
+    overscroll-behavior: none;
+    scrollbar-gutter: stable;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    overflow-x: clip;
+    overscroll-behavior: none;
+  }
+}
+
+@layer utilities {
+  .no-scrollbar {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+}

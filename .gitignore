@@ -1,0 +1,23 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+*.log
+backend/.venv/
+backend/data/
+**/__pycache__/
+*.pyc
+firmware/.pio/
+firmware/include/secrets.h
+mqtt/passwords
+mqtt/acl
+*.sqlite*
+*.pem
+*.key
+firmware/.pio-core/
+backend/.api-venv/
+mqtt/mosquitto.conf
+
+# Xtensa compiler scratch files
+firmware/cc*

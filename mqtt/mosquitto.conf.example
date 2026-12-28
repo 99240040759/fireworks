@@ -1,0 +1,9 @@
+# Copy to mosquitto.conf outside version control and adjust paths for your laptop.
+# Only on an isolated supervised classroom LAN; do not expose to the Internet.
+# For regular use configure a TLS listener/certificate and matching firmware CA.
+listener 1883
+allow_anonymous false
+password_file /absolute/path/to/mqtt/passwords
+acl_file /absolute/path/to/mqtt/acl
+persistence true
+persistence_location /absolute/path/to/mosquitto-data/

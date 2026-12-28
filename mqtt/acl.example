@@ -1,0 +1,13 @@
+# Copy to local acl file. These are configured node IDs, not credentials.
+# Each ESP32 username equals its registered node ID.
+pattern write fireguard/v1/node/%u/event
+pattern write fireguard/v1/node/%u/telemetry
+pattern write fireguard/v1/node/%u/status
+pattern read fireguard/v1/node/%u/ack
+pattern read fireguard/v1/node/%u/control
+user fireguard-backend
+topic read fireguard/v1/node/+/event
+topic read fireguard/v1/node/+/telemetry
+topic read fireguard/v1/node/+/status
+topic write fireguard/v1/node/+/ack
+topic write fireguard/v1/node/+/control
