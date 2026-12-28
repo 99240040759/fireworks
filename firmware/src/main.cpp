@@ -1,7 +1,7 @@
 /*
  * FireGuard web-first ESP32 firmware.
  * Three PlatformIO environments; no OLED or display libraries.
- * Only buttons, RFID, ambient sensors, and an LED. No actuator control.
+ * Only RFID and ambient sensors. No buttons, LEDs, or actuator control.
  */
 #include <Arduino.h>
 #include <WiFi.h>
@@ -35,12 +35,8 @@ const char* NODE_PASS = MUSTER_MQTT_PASSWORD;
 #error Select worker, environment or muster PlatformIO environment.
 #endif
 
-constexpr int LED_PIN = 14;
 constexpr int RFID_SS = 27;
 constexpr int RFID_RST = 26;
-constexpr int BTN_IN = 32;
-constexpr int BTN_OUT = 33;
-constexpr int BTN_CONCERN = 25;
 constexpr int PMS_RX = 16;
 constexpr int PMS_TX = 17;
 
@@ -55,18 +51,13 @@ Preferences prefs;
 String baseTopic;
 String pending;
 String pendingId;
-String actionMode = "worker.check_in";
 
 uint32_t lastWifi = 0;
 uint32_t lastMqtt = 0;
 uint32_t lastPublish = 0;
 uint32_t lastHeartbeat = 0;
 uint32_t lastSample = 0;
-uint32_t feedbackAt = 0;
-uint32_t resetHoldStart = 0;
 
-enum Feedback { IDLE, LED_PENDING, ACCEPTED, REJECTED, MODE_IN, MODE_OUT, MODE_CONCERN };
-Feedback feedback = IDLE;
 bool configured = false;
 bool reconnectRequested = false;
 
@@ -99,43 +90,6 @@ String uuid4() {
       raw[8], raw[9], raw[10], raw[11],
       raw[12], raw[13], raw[14], raw[15]);
   return String(s);
-}
-
-void ledFeedback(Feedback f) {
-  feedback = f;
-  feedbackAt = millis();
-}
-
-void updateLED() {
-  uint32_t elapsed = millis() - feedbackAt;
-  bool on = false;
-  if (!pending.isEmpty() && feedback != ACCEPTED && feedback != REJECTED) {
-    feedback = LED_PENDING;
-  }
-  switch (feedback) {
-    case LED_PENDING:
-      on = (elapsed / 450) % 2 == 0;
-      break;
-    case ACCEPTED:
-      on = elapsed < 1500;
-      if (elapsed >= 1500) feedback = IDLE;
-      break;
-    case REJECTED:
-      on = elapsed < 1500 && (elapsed / 150) % 2 == 0;
-      if (elapsed >= 1500) feedback = IDLE;
-      break;
-    case MODE_IN:
-    case MODE_OUT:
-    case MODE_CONCERN: {
-      uint32_t count = feedback == MODE_IN ? 1 : feedback == MODE_OUT ? 2 : 3;
-      on = elapsed < count * 420 && (elapsed / 210) % 2 == 0;
-      if (elapsed >= count * 420) feedback = IDLE;
-      break;
-    }
-    default:
-      on = false;
-  }
-  digitalWrite(LED_PIN, on ? HIGH : LOW);
 }
 
 void envelope(JsonDocument& doc, const char* type) {
@@ -172,13 +126,11 @@ void clearPending() {
 void savePending(const String& value, const String& id) {
   if (prefs.putString("pending", value) == 0) {
     Serial.println("Could not save pending action to NVS.");
-    ledFeedback(REJECTED);
     return;
   }
   pending = value;
   pendingId = id;
   lastPublish = 0;
-  ledFeedback(LED_PENDING);
 }
 
 void onMessage(String& topic, String& data) {
@@ -189,7 +141,6 @@ void onMessage(String& topic, String& data) {
     if (pendingId != id) return;
     bool accepted = doc["accepted"] | false;
     clearPending();
-    ledFeedback(accepted ? ACCEPTED : REJECTED);
     Serial.println(accepted ? "Committed by backend." : "Rejected by backend. Consult the supervisor.");
   } else if (topic == baseTopic + "/control" && String(doc["type"] | "") == "reconnect") {
     reconnectRequested = true;
@@ -240,44 +191,6 @@ void network() {
 }
 
 #if defined(NODE_WORKER) || defined(NODE_MUSTER)
-bool lastButtons[3] = {HIGH, HIGH, HIGH};
-uint32_t lastButton = 0;
-
-void buttons() {
-#if defined(NODE_WORKER)
-  // Operator recovery: hold Check-in + Check-out together for 4 seconds to clear a stuck pending item.
-  if (!pending.isEmpty()) {
-    if (digitalRead(BTN_IN) == LOW && digitalRead(BTN_OUT) == LOW) {
-      if (resetHoldStart == 0) {
-        resetHoldStart = millis();
-      } else if (millis() - resetHoldStart >= 4000) {
-        resetHoldStart = 0;
-        clearPending();
-        ledFeedback(REJECTED);
-        Serial.println("Pending action cleared by operator hold-combo.");
-      }
-    } else {
-      resetHoldStart = 0;
-    }
-    return;
-  }
-
-  const int pins[] = {BTN_IN, BTN_OUT, BTN_CONCERN};
-  const char* modes[] = {"worker.check_in", "worker.check_out", "worker.concern"};
-  const Feedback fb[] = {MODE_IN, MODE_OUT, MODE_CONCERN};
-  for (int i = 0; i < 3; i++) {
-    bool curr = digitalRead(pins[i]);
-    if (lastButtons[i] == HIGH && curr == LOW && millis() - lastButton > 180) {
-      lastButton = millis();
-      actionMode = modes[i];
-      ledFeedback(fb[i]);
-      Serial.println("Action selected. Tap credential.");
-    }
-    lastButtons[i] = curr;
-  }
-#endif
-}
-
 String tagUID() {
   String out;
   char part[3];
@@ -295,7 +208,7 @@ void scanRFID() {
 #ifdef NODE_MUSTER
   const char* type = "muster.confirm";
 #else
-  const char* type = actionMode.c_str();
+  const char* type = "worker.check_in";
 #endif
   JsonDocument d;
   envelope(d, type);
@@ -306,7 +219,6 @@ void scanRFID() {
   rfid.PICC_HaltA();
   rfid.PCD_StopCrypto1();
   savePending(payload, id);
-  actionMode = "worker.check_in";
 }
 #endif
 
@@ -365,7 +277,6 @@ void telemetry() {
     shtReady = sht.begin(0x44);
   }
   if (!mqtt.connected()) {
-    ledFeedback(LED_PENDING);
     return;
   }
 
@@ -390,24 +301,17 @@ void telemetry() {
       hum,
       isfinite(hum) && hum >= 0 && hum <= 100 ? "valid" : shtReady ? "invalid" : "missing");
 
-  if (publishDoc("telemetry", d)) {
-    ledFeedback(IDLE);
-  } else {
-    ledFeedback(LED_PENDING);
-  }
+  publishDoc("telemetry", d);
 }
 #endif
 
 void setup() {
   Serial.begin(115200);
   bootAt = millis();
-  pinMode(LED_PIN, OUTPUT);
-  digitalWrite(LED_PIN, LOW);
 
   configured = strlen(WIFI_SSID) > 0 && strlen(MQTT_HOST) > 0 && strlen(NODE_PASS) > 0;
   if (!configured) {
     Serial.println("Configure firmware/include/secrets.h before flashing.");
-    ledFeedback(REJECTED);
   }
 
   prefs.begin("fireguard", false);
@@ -420,20 +324,12 @@ void setup() {
     if (pendingId.isEmpty()) {
       Serial.println("Corrupt pending record in NVS cleared on boot.");
       clearPending();
-      ledFeedback(REJECTED);
-    } else {
-      ledFeedback(LED_PENDING);
     }
   }
 
 #if defined(NODE_WORKER) || defined(NODE_MUSTER)
   SPI.begin(18, 19, 23, RFID_SS);
   rfid.PCD_Init();
-#ifdef NODE_WORKER
-  pinMode(BTN_IN, INPUT_PULLUP);
-  pinMode(BTN_OUT, INPUT_PULLUP);
-  pinMode(BTN_CONCERN, INPUT_PULLUP);
-#endif
 #else
   Wire.begin(21, 22);
   shtReady = sht.begin(0x44);
@@ -458,10 +354,8 @@ void setup() {
 
 void loop() {
   network();
-  updateLED();
   if (configured) {
 #if defined(NODE_WORKER) || defined(NODE_MUSTER)
-    buttons();
     scanRFID();
 #else
     telemetry();
